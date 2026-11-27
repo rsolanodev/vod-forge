@@ -1,0 +1,132 @@
+import type { EditPlan } from '../shared/index.js';
+
+/**
+ * Fallback placeholder EditPlan used by Remotion Studio if `public/edit-plan.json`
+ * has not been generated yet. Run `npm run setup:demo && npm run analyze` to populate
+ * a real project edit plan.
+ */
+export const FALLBACK_EDIT_PLAN: EditPlan = {
+  schemaVersion: '1.0.0',
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  projectId: 'vod-forge-placeholder',
+  title: 'Run "npm run setup:demo && npm run analyze"',
+  fps: 30,
+  formats: {
+    longForm: { width: 1920, height: 1080 },
+    shortForm: { width: 1080, height: 1920 },
+  },
+  source: {
+    mode: 'single_track',
+    originalPath: 'samples/demo-recording.mp4',
+    publicSrc: 'media/source-single.mp4',
+    dimensions: { width: 1920, height: 1080 },
+    fps: 30,
+    durationSec: 10,
+    webcamPixelBox: { x: 1460, y: 760, width: 420, height: 280 },
+    webcamNormalizedBox: { x: 0.76, y: 0.7037, width: 0.2188, height: 0.2593 },
+    gameplayActionBox: { x: 0.18, y: 0.08, width: 0.64, height: 0.84 },
+  },
+  audioMix: {
+    targetVoiceLufs: -14,
+    measuredVoiceLufs: -16,
+    voiceGainDb: 0,
+    voicePreNormalized: false,
+    musicTrack: null,
+    speechIntervals: [{ startSec: 0.5, endSec: 9.5 }],
+  },
+  longForm: {
+    durationSec: 10,
+    enableCaptions: true,
+    captionStyle: 'minimal-bold',
+    segments: [
+      {
+        id: 'seg-001',
+        sourceStartSec: 0,
+        sourceEndSec: 10,
+        outputStartSec: 0,
+        outputEndSec: 10,
+        durationSec: 10,
+        jCutSec: 0,
+        lCutSec: 0,
+        averageEnergyDb: -22,
+        peakEnergyDb: -12,
+        transitionIn: 'hard-cut',
+        reason: 'speech',
+      },
+    ],
+    cameraCues: [],
+    sfxCues: [],
+    callouts: [
+      {
+        id: 'placeholder-hint',
+        startSec: 0.2,
+        endSec: 9.5,
+        text: 'No edit-plan.json loaded yet',
+        subtitle: 'Run: npm run setup:demo && npm run analyze',
+        style: 'hook-banner',
+        position: 'top-safe',
+      },
+    ],
+    captionChunks: [],
+    speechIntervals: [{ startSec: 0.5, endSec: 9.5 }],
+  },
+  shorts: [
+    {
+      id: 'short-01',
+      title: 'Placeholder Short',
+      hookText: 'Run npm run analyze to generate Shorts',
+      score: 80,
+      scoreBreakdown: {
+        energyScore: 80,
+        hookScore: 80,
+        cadenceScore: 80,
+        openingHookScore: 80,
+      },
+      template: 'split-stack',
+      captionStyle: 'viral-pop',
+      safeZoneProfile: 'universal',
+      durationSec: 10,
+      segments: [
+        {
+          id: 'short-seg-001',
+          sourceStartSec: 0,
+          sourceEndSec: 10,
+          outputStartSec: 0,
+          outputEndSec: 10,
+          durationSec: 10,
+          jCutSec: 0,
+          lCutSec: 0,
+          averageEnergyDb: -22,
+          peakEnergyDb: -12,
+          transitionIn: 'hard-cut',
+          reason: 'speech',
+        },
+      ],
+      cameraCues: [],
+      sfxCues: [],
+      callouts: [
+        {
+          id: 'placeholder-short-hint',
+          startSec: 0.2,
+          endSec: 9.5,
+          text: 'Run npm run setup:demo && npm run analyze',
+          style: 'hook-banner',
+          position: 'top-safe',
+        },
+      ],
+      captionChunks: [],
+      speechIntervals: [{ startSec: 0.5, endSec: 9.5 }],
+    },
+  ],
+  stats: {
+    rawDurationSec: 10,
+    editedLongDurationSec: 10,
+    silenceRemovedSec: 0,
+    compressionRatio: 1,
+    totalSegments: 1,
+    totalCameraCues: 0,
+    totalSfxCues: 0,
+    totalWordsTranscribed: 0,
+    totalShortsExtracted: 1,
+  },
+};

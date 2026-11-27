@@ -1,0 +1,73 @@
+{
+  "projectId": "stream-highlight-01",
+  "title": "Episodio 01 — Directo Editado",
+  "source": {
+    "mode": "single_track",
+    "videoPath": "input/raw-stream.mp4",
+    "webcamBoundingBox": {
+      "x": 1460,
+      "y": 760,
+      "width": 420,
+      "height": 280
+    },
+    "gameplayActionBox": {
+      "x": 0.18,
+      "y": 0.08,
+      "width": 0.64,
+      "height": 0.84
+    }
+  },
+  "pacing": {
+    "silenceThresholdDb": -35,
+    "minSilenceDurationSec": 0.55,
+    "paddingBeforeMs": 180,
+    "paddingAfterMs": 220,
+    "minGapToCutMs": 350,
+    "jCutMs": 140,
+    "lCutMs": 120
+  },
+  "camera": {
+    "zoomCooldownSec": 10,
+    "maxZoomsPerMinute": 3.5,
+    "singleTrackMaxZoom": 1.65,
+    "kenBurnsScale": 1.045,
+    "reactionEnergyDeltaDb": 5.5
+  },
+  "audio": {
+    "targetVoiceLufs": -14,
+    "normalizeVoiceTrack": true,
+    "backgroundMusicPath": "assets/music/chill-synth-bed.wav",
+    "musicBaseVolumeDb": -16,
+    "musicDuckedVolumeDb": -30,
+    "duckingAttackMs": 120,
+    "duckingReleaseMs": 450,
+    "sfxDir": "assets/sfx",
+    "sfxCooldownSec": 5.0,
+    "maxSfxPerMinute": 6
+  },
+  "transcription": {
+    "provider": "auto",
+    "model": "small",
+    "language": "es",
+    "pythonExecutable": "python",
+    "device": "auto"
+  },
+  "shorts": {
+    "count": 2,
+    "minDurationSec": 30,
+    "maxDurationSec": 58,
+    "template": "split-stack",
+    "captionStyle": "viral-pop",
+    "safeZoneProfile": "universal"
+  },
+  "captions": {
+    "minWordsPerChunk": 2,
+    "maxWordsPerChunk": 4,
+    "enableOnLongForm": false
+  },
+  "output": {
+    "editPlanPath": "edit-plan.json",
+    "outputDir": "out",
+    "fps": 30
+  }
+}

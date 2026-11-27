@@ -1,0 +1,37 @@
+{
+  "name": "vod-forge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Programmatic video editing pipeline built with Remotion, TypeScript, FFmpeg, and Whisper.",
+  "type": "module",
+  "scripts": {
+    "analyze": "tsx pipeline/cli.ts",
+    "preview": "remotion studio src/remotion/index.ts",
+    "render:long": "tsx scripts/render.ts --target long",
+    "render:short": "tsx scripts/render.ts --target short",
+    "render:all": "tsx scripts/render.ts --target all",
+    "pipeline:all": "tsx pipeline/cli.ts && tsx scripts/render.ts --target all",
+    "setup:demo": "tsx scripts/generate-demo.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/media-utils": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.547",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8"
+  }
+}

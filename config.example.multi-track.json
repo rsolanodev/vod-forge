@@ -1,0 +1,66 @@
+{
+  "projectId": "multitrack-session-01",
+  "title": "Sesión Multi-Pista — Gameplay + Facecam",
+  "source": {
+    "mode": "multi_track",
+    "gameplayVideoPath": "input/gameplay.mp4",
+    "facecamVideoPath": "input/facecam.mp4",
+    "micAudioPath": "input/mic.wav",
+    "gameAudioPath": "input/game.wav",
+    "defaultPipBox": {
+      "x": 0.75,
+      "y": 0.68,
+      "width": 0.22,
+      "height": 0.26
+    },
+    "gameplayActionBox": {
+      "x": 0.18,
+      "y": 0.08,
+      "width": 0.64,
+      "height": 0.84
+    }
+  },
+  "pacing": {
+    "silenceThresholdDb": -36,
+    "minSilenceDurationSec": 0.5,
+    "paddingBeforeMs": 180,
+    "paddingAfterMs": 220,
+    "jCutMs": 150,
+    "lCutMs": 130
+  },
+  "camera": {
+    "zoomCooldownSec": 9,
+    "maxZoomsPerMinute": 4,
+    "kenBurnsScale": 1.04,
+    "reactionEnergyDeltaDb": 5.0,
+    "allowMultiTrackFullscreen": true,
+    "allowMultiTrackSplitScreen": true
+  },
+  "audio": {
+    "targetVoiceLufs": -14,
+    "normalizeVoiceTrack": true,
+    "backgroundMusicPath": "assets/music/chill-synth-bed.wav",
+    "musicBaseVolumeDb": -16,
+    "musicDuckedVolumeDb": -30,
+    "sfxDir": "assets/sfx",
+    "sfxCooldownSec": 5.0
+  },
+  "transcription": {
+    "provider": "faster-whisper",
+    "model": "small",
+    "language": "es"
+  },
+  "shorts": {
+    "count": 3,
+    "minDurationSec": 32,
+    "maxDurationSec": 56,
+    "template": "split-stack",
+    "captionStyle": "viral-pop",
+    "safeZoneProfile": "universal"
+  },
+  "output": {
+    "editPlanPath": "edit-plan.json",
+    "outputDir": "out",
+    "fps": 30
+  }
+}
