@@ -14,8 +14,14 @@ import {
 import { generateSfxCues } from '../pipeline/editorial/sfx-director.js';
 import {
   computeClampedViewportTransform,
+  computeProportionalCropLayout,
   evaluateDuckingVolume,
 } from '../src/remotion/utils/motion.js';
+import {
+  resolveThemePreset,
+  THEME_PRESETS,
+  viceCityTheme,
+} from '../src/remotion/themes/index.js';
 import { getSafeZoneRect } from '../src/remotion/utils/safe-zones.js';
 import {
   AudioConfigSchema,
@@ -25,6 +31,7 @@ import {
   PacingConfigSchema,
   ProjectConfigSchema,
   ShortsConfigSchema,
+  ThemeConfigSchema,
   type MediaSource,
 } from '../src/shared/index.js';
 
@@ -315,11 +322,129 @@ describe('Remotion Motion, Auto-Ducking & Safe Zones', () => {
     expect(afterRelease).toBeCloseTo(beforeSpeech, 4);
   });
 
+  it('preserves exact 1:1 native aspect ratio across split-stack and expanded vertical containers', () => {
+    const source = { width: 1280, height: 720 };
+    const cropBox = { x: 0.295, y: 0.1, width: 0.59, height: 0.8 };
+    const nativeAspect = source.width / source.height;
+
+    for (const container of [
+      { width: 1036, height: 1180 }, // split-stack bottom panel
+      { width: 1036, height: 1520 }, // gameplay-expanded bottom panel
+      { width: 1036, height: 660 },  // split-stack top facecam panel
+      { width: 1036, height: 320 },  // compact header facecam panel
+    ]) {
+      const layout = computeProportionalCropLayout(source, container, cropBox);
+      expect(layout.widthPx / layout.heightPx).toBeCloseTo(nativeAspect, 5);
+      // Full container coverage (no black edges)
+      expect(layout.leftPx).toBeLessThanOrEqual(0.001);
+      expect(layout.topPx).toBeLessThanOrEqual(0.001);
+      expect(layout.leftPx + layout.widthPx).toBeGreaterThanOrEqual(container.width - 0.001);
+      expect(layout.topPx + layout.heightPx).toBeGreaterThanOrEqual(container.height - 0.001);
+    }
+  });
+
   it('computes strict universal vertical safe zones protecting Shorts/TikTok/Reels overlays', () => {
     const rect = getSafeZoneRect('universal', 1080, 1920);
     expect(rect.top).toBeGreaterThanOrEqual(200);
     expect(rect.bottom).toBeGreaterThanOrEqual(430);
     expect(rect.right).toBeGreaterThanOrEqual(165);
     expect(rect.safeWidth).toBeLessThan(1080 - 200);
+  });
+});
+
+describe('Decoupled ThemeConfig System & Narrative-Arc Extraction', () => {
+  it('validates all built-in theme presets including Vice City neon tokens', () => {
+    for (const preset of Object.values(THEME_PRESETS)) {
+      expect(() => ThemeConfigSchema.parse(preset)).not.toThrow();
+    }
+    const resolved = resolveThemePreset('vice-city');
+    expect(resolved.id).toBe('vice-city');
+    expect(resolved.palette.gradientStart).toBe('#2B32B2');
+    expect(resolved.palette.gradientMid).toBe('#8A2BE2');
+    expect(resolved.palette.gradientEnd).toBe('#FF1E8A');
+    expect(resolved.palette.accentPrimary).toBe('#00F5D4');
+    expect(resolved.palette.accentSecondary).toBe('#FF2A85');
+    expect(resolved.palette.strokeColor).toBe('#120422');
+    expect(resolved.decorations.backgroundAtmosphere).toBe('palm-silhouettes');
+    expect(viceCityTheme.id).toBe('vice-city');
+  });
+
+  it('extracts a 3-act narrative-arc Short (Hook -> Progression -> Climax) from long videos', () => {
+    const longSegments = buildPacedTimeline(300, [], [], PacingConfigSchema.parse({}));
+    const rawWords = [
+      // Opening hook around 2-6s
+      { word: 'Vamos', startSec: 2.0, endSec: 2.4, confidence: 0.99 },
+      { word: 'a', startSec: 2.45, endSec: 2.6, confidence: 0.99 },
+      { word: 'encontrar', startSec: 2.65, endSec: 3.2, confidence: 0.99 },
+      { word: 'un', startSec: 3.25, endSec: 3.4, confidence: 0.99 },
+      { word: 'búnker', startSec: 3.45, endSec: 4.0, confidence: 0.99 },
+      { word: 'secreto', startSec: 4.05, endSec: 4.6, confidence: 0.99 },
+      { word: 'con', startSec: 4.65, endSec: 4.9, confidence: 0.99 },
+      { word: 'tanque', startSec: 4.95, endSec: 5.5, confidence: 0.99 },
+      { word: 'gratis!', startSec: 5.55, endSec: 6.1, confidence: 0.99 },
+      // Middle progression beats spread across 45s..210s
+      ...Array.from({ length: 8 }, (_, b) => {
+        const base = 45 + b * 22;
+        return [
+          { word: 'Aquí', startSec: base, endSec: base + 0.5, confidence: 0.98 },
+          { word: 'el', startSec: base + 0.55, endSec: base + 0.8, confidence: 0.98 },
+          { word: 'código', startSec: base + 0.85, endSec: base + 1.4, confidence: 0.98 },
+          { word: 'del', startSec: base + 1.45, endSec: base + 1.7, confidence: 0.98 },
+          { word: 'búnker', startSec: base + 1.75, endSec: base + 2.3, confidence: 0.98 },
+          { word: 'es', startSec: base + 2.35, endSec: base + 2.6, confidence: 0.98 },
+          { word: '2975', startSec: base + 2.65, endSec: base + 3.4, confidence: 0.98 },
+          { word: 'exacto.', startSec: base + 3.45, endSec: base + 4.3, confidence: 0.98 },
+        ];
+      }).flat(),
+      // Climax at 250-256s
+      { word: 'Ya', startSec: 250.0, endSec: 250.4, confidence: 0.99 },
+      { word: 'tenemos', startSec: 250.45, endSec: 251.1, confidence: 0.99 },
+      { word: 'el', startSec: 251.15, endSec: 251.4, confidence: 0.99 },
+      { word: 'tanque', startSec: 251.45, endSec: 252.1, confidence: 0.99 },
+      { word: 'exclusivo', startSec: 252.15, endSec: 253.0, confidence: 0.99 },
+      { word: 'desbloqueado', startSec: 253.05, endSec: 254.1, confidence: 0.99 },
+      { word: 'brutal!', startSec: 254.15, endSec: 255.2, confidence: 0.99 },
+    ];
+
+    const { words, chunks } = buildCaptionsFromTranscript(
+      rawWords,
+      longSegments,
+      [],
+      -25,
+      ['búnker', 'tanque', 'secreto', 'gratis', 'brutal'],
+      CaptionsConfigSchema.parse({}),
+    );
+
+    const shorts = extractShortHighlights({
+      projectTitle: 'Búnker Secreto',
+      segments: longSegments,
+      cameraCues: [],
+      captionChunks: chunks,
+      words,
+      speechIntervals: buildSpeechIntervals(longSegments, words),
+      medianEnergyDb: -25,
+      availableSfx: {
+        impact: 'assets/sfx/impact.wav',
+        whoosh: 'assets/sfx/whoosh.wav',
+        notification: 'assets/sfx/notification.wav',
+      },
+      shortsConfig: ShortsConfigSchema.parse({
+        count: 1,
+        minDurationSec: 35,
+        maxDurationSec: 58,
+        extractionMode: 'narrative-arc',
+        enableDynamicLayout: true,
+      }),
+      audioConfig: AudioConfigSchema.parse({}),
+    });
+
+    expect(shorts).toHaveLength(1);
+    const s = shorts[0]!;
+    expect(s.segments.some((seg) => seg.reason === 'hook')).toBe(true);
+    expect(s.segments.some((seg) => seg.reason === 'progression')).toBe(true);
+    expect(s.segments.some((seg) => seg.reason === 'climax')).toBe(true);
+    expect(s.layoutCues.length).toBeGreaterThan(0);
+    expect(s.sfxCues[0]?.type).toBe('impact');
+    expect(s.durationSec).toBeLessThanOrEqual(58.5);
   });
 });

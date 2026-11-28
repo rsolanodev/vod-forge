@@ -1,6 +1,7 @@
 {
   "projectId": "stream-highlight-01",
   "title": "Episodio 01 — Directo Editado",
+  "theme": "vice-city",
   "source": {
     "mode": "single_track",
     "videoPath": "input/raw-stream.mp4",

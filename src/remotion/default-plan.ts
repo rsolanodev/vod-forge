@@ -1,4 +1,5 @@
 import type { EditPlan } from '../shared/index.js';
+import { viceCityTheme } from './themes/index.js';
 
 /**
  * Fallback placeholder EditPlan used by Remotion Studio if `public/edit-plan.json`
@@ -11,6 +12,7 @@ export const FALLBACK_EDIT_PLAN: EditPlan = {
   projectId: 'vod-forge-placeholder',
   title: 'Run "npm run setup:demo && npm run analyze"',
   fps: 30,
+  theme: viceCityTheme,
   formats: {
     longForm: { width: 1920, height: 1080 },
     shortForm: { width: 1080, height: 1920 },
@@ -103,6 +105,7 @@ export const FALLBACK_EDIT_PLAN: EditPlan = {
         },
       ],
       cameraCues: [],
+      layoutCues: [],
       sfxCues: [],
       callouts: [
         {

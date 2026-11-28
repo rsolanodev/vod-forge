@@ -4,12 +4,15 @@ out/
 .remotion/
 public/
 samples/
+input/
 *.log
 .DS_Store
 Thumbs.db
 edit-plan.json
 config.json
 config.local.json
+config.*.test.json
+config.gta6-test.json
 assets/sfx/*.wav
 assets/sfx/*.mp3
 assets/sfx/*.ogg

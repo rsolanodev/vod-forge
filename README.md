@@ -112,8 +112,13 @@ npm run pipeline:all
 
 ## Extensibilidad
 
+- **Sistema de temas desacoplado (`ThemeConfig`):** Selecciona `"theme": "vice-city"`, `"minimal-dark"` o `"high-energy"` en `config.json` (o inyecta `customTheme` inline validado por [`ThemeConfigSchema`](src/shared/schemas/theme.schema.ts)). Presets en [`src/remotion/themes/`](src/remotion/themes/).
+- **Agent Skills agnósticas (`.agents/skills/`):**
+  - [`short-form-generator`](.agents/skills/short-form-generator/SKILL.md): flujo reutilizable para extraer y renderizar Shorts/Reels/TikToks 9:16 desde cualquier vídeo largo.
+  - [`longform-vod-editor`](.agents/skills/longform-vod-editor/SKILL.md): flujo reutilizable para editar directos o gameplays horizontales 16:9 (`single_track` y `multi_track`).
+  - [`remotion-theme-creator`](.agents/skills/remotion-theme-creator/SKILL.md): guía rápida para diseñar y registrar nuevos presets visuales `ThemeConfig`.
+  - Consulta [`AGENTS.md`](AGENTS.md) para ver cómo los agentes deben descubrir y ejecutar estas skills.
 - **Nuevas plantillas de Shorts:** Añade una variante a `ShortTemplateSchema` en [`src/shared/schemas/edit-plan.schema.ts`](src/shared/schemas/edit-plan.schema.ts) y su layout en [`SmartCameraShort`](src/remotion/components/SmartCamera.tsx).
-- **Nuevos estilos de subtítulos:** Añade un preset en `CaptionStylePresetSchema` y su tema tipográfico en `CAPTION_THEMES` dentro de [`src/remotion/components/DynamicCaptions.tsx`](src/remotion/components/DynamicCaptions.tsx).
 - **Reglas editoriales personalizadas:** Todos los motores de decisión son funciones puras en [`pipeline/editorial/`](pipeline/editorial/) cubiertas por tests unitarios (`npm test`).
 
 ---

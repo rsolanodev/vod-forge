@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { Callout, SafeZoneProfile } from '../../shared/index.js';
+import { useTheme } from '../themes/index.js';
 import { SPRING_CONFIGS } from '../utils/motion.js';
 import { getSafeZoneRect } from '../utils/safe-zones.js';
 
@@ -20,6 +21,7 @@ export const CalloutOverlay: React.FC<CalloutOverlayProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const theme = useTheme();
   const safe = isVertical
     ? getSafeZoneRect(safeZoneProfile, width, height)
     : { top: 48, bottom: 48, left: 56, right: 56, safeWidth: width - 112, safeHeight: height - 96 };
@@ -70,7 +72,7 @@ export const CalloutOverlay: React.FC<CalloutOverlayProps> = ({
                   position: 'absolute',
                   top:
                     isVertical && verticalSeamPct !== undefined
-                      ? Math.round((height * verticalSeamPct) / 100) - 36
+                      ? Math.round((height * verticalSeamPct) / 100) - 42
                       : safe.top + 8,
                   left: safe.left,
                   width: safe.safeWidth,
@@ -79,6 +81,7 @@ export const CalloutOverlay: React.FC<CalloutOverlayProps> = ({
                 };
 
         const isHookBanner = callout.style === 'hook-banner';
+        const borderGrad = `linear-gradient(${theme.palette.gradientAngleDeg}deg, ${theme.palette.gradientStart}, ${theme.palette.gradientMid}, ${theme.palette.gradientEnd})`;
 
         return (
           <div
@@ -91,44 +94,54 @@ export const CalloutOverlay: React.FC<CalloutOverlayProps> = ({
           >
             <div
               style={{
-                padding: isHookBanner ? '14px 28px' : '10px 20px',
-                borderRadius: isHookBanner ? 18 : 999,
-                background: isHookBanner
-                  ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.92))'
-                  : 'rgba(15, 23, 42, 0.82)',
-                border: isHookBanner
-                  ? '2px solid rgba(250, 204, 21, 0.85)'
-                  : '1.5px solid rgba(255, 255, 255, 0.22)',
-                boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
-                maxWidth: isVertical ? safe.safeWidth : 680,
+                padding: isHookBanner ? 3 : 2,
+                borderRadius: isHookBanner ? 20 : 999,
+                background: isHookBanner ? borderGrad : theme.palette.surfaceBorder,
+                boxShadow: theme.decorations.frameGlow
+                  ? `0 16px 40px rgba(0, 0, 0, 0.65), 0 0 28px ${theme.palette.glowColor}`
+                  : '0 14px 36px rgba(0, 0, 0, 0.5)',
+                maxWidth: isVertical ? safe.safeWidth : 720,
               }}
             >
               <div
                 style={{
-                  fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif',
-                  fontSize: isHookBanner ? (isVertical ? 34 : 30) : 24,
-                  fontWeight: 800,
-                  color: isHookBanner ? '#FACC15' : '#F8FAFC',
-                  letterSpacing: '-0.01em',
-                  textAlign: callout.position === 'top-left' ? 'left' : 'center',
-                  lineHeight: 1.2,
+                  padding: isHookBanner ? '14px 28px' : '10px 22px',
+                  borderRadius: isHookBanner ? 17 : 999,
+                  background: theme.palette.surfaceBg,
                 }}
               >
-                {callout.text}
-              </div>
-              {callout.subtitle && (
                 <div
                   style={{
-                    marginTop: 4,
-                    fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif',
-                    fontSize: 18,
-                    fontWeight: 500,
-                    color: '#CBD5E1',
+                    fontFamily: isHookBanner
+                      ? theme.typography.displayFont
+                      : theme.typography.captionFont,
+                    fontSize: isHookBanner ? (isVertical ? 36 : 32) : 24,
+                    fontWeight: 900,
+                    textTransform: isHookBanner ? 'uppercase' : 'none',
+                    color: isHookBanner ? theme.palette.baseText : theme.palette.accentPrimary,
+                    letterSpacing: isHookBanner ? '0.02em' : '-0.01em',
+                    textAlign: callout.position === 'top-left' ? 'left' : 'center',
+                    lineHeight: 1.15,
+                    textShadow: `0 2px 10px ${theme.palette.strokeColor}`,
                   }}
                 >
-                  {callout.subtitle}
+                  {callout.text}
                 </div>
-              )}
+                {callout.subtitle && (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontFamily: theme.typography.captionFont,
+                      fontSize: 20,
+                      fontWeight: 700,
+                      textAlign: callout.position === 'top-left' ? 'left' : 'center',
+                      color: theme.palette.accentPrimary,
+                    }}
+                  >
+                    {callout.subtitle}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         );

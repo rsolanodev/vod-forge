@@ -1,9 +1,18 @@
 import React from 'react';
-import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import type { CameraCue, ShortTemplate, TimelineSegment } from '../../shared/index.js';
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import type {
+  CameraCue,
+  ShortLayoutCue,
+  ShortTemplate,
+  TimelineSegment,
+} from '../../shared/index.js';
+import { useTheme } from '../themes/index.js';
+import { ThemeBackdrop } from '../themes/ThemeBackdrop.js';
 import {
   computeClampedViewportTransform,
+  EASE_SMOOTH_IN_OUT,
   evaluateCameraCueEnvelope,
+  SPRING_CONFIGS,
 } from '../utils/motion.js';
 import { getSafeZoneRect } from '../utils/safe-zones.js';
 import { CroppedStreamLayer, GameplayCanvas } from './GameplayCanvas.js';
@@ -32,6 +41,44 @@ function getStrongestActiveCue(
   return { cue: bestCue, envelope: bestEnvelope };
 }
 
+/**
+ * Evaluates smooth [0..1] progress toward 'gameplay-expanded' layout
+ * based on active ShortLayoutCues using calibrated spring-in / smooth ease-out.
+ */
+function evaluateGameplayExpandFactor(
+  frame: number,
+  fps: number,
+  layoutCues: ShortLayoutCue[],
+): number {
+  let best = 0;
+  for (const cue of layoutCues) {
+    if (cue.mode !== 'gameplay-expanded') continue;
+    const startFrame = Math.round(cue.startSec * fps);
+    const endFrame = Math.round(cue.endSec * fps);
+    if (frame < startFrame || frame > endFrame) continue;
+
+    const local = frame - startFrame;
+    const dur = Math.max(1, endFrame - startFrame);
+    const enter = spring({
+      frame: local,
+      fps,
+      config: SPRING_CONFIGS.smooth,
+    });
+    const releaseFrames = Math.max(8, Math.min(Math.round(fps * 0.45), Math.floor(dur * 0.3)));
+    const releaseStart = dur - releaseFrames;
+    let val = enter;
+    if (local >= releaseStart) {
+      const p = interpolate(local, [releaseStart, dur], [0, 1], {
+        extrapolateLeft: 'clamp',
+        extrapolateRight: 'clamp',
+      });
+      val = enter * (1 - EASE_SMOOTH_IN_OUT(p));
+    }
+    best = Math.max(best, Math.max(0, Math.min(1, val)));
+  }
+  return best;
+}
+
 export interface SmartCameraLongProps {
   segments: TimelineSegment[];
   cameraCues: CameraCue[];
@@ -48,6 +95,7 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const { adapter, resolveSrc } = useVideoSource();
+  const theme = useTheme();
 
   const { cue, envelope } = getStrongestActiveCue(frame, fps, cameraCues);
   const resolvedKind = cue ? adapter.resolveCameraCueKind(cue.kind) : null;
@@ -67,7 +115,7 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
     );
 
     return (
-      <AbsoluteFill style={{ backgroundColor: '#07090d' }}>
+      <AbsoluteFill style={{ backgroundColor: theme.palette.strokeColor }}>
         <GameplayCanvas segments={segments} transform={cssTransform} />
       </AbsoluteFill>
     );
@@ -78,13 +126,11 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
   const facecamSrc = resolveSrc(facecamStream.src);
   const defaultPip = adapter.getDefaultPipBox();
 
-  // Compute subtle Ken Burns on gameplay when calm
   const gameplayScale =
     resolvedKind === 'ken_burns' && cue
       ? 1 + (cue.targetScale - 1) * envelope
       : 1;
 
-  // Compute animated PiP / Fullscreen / Split-Screen geometry
   const isFullscreen = resolvedKind === 'fullscreen_facecam';
   const isSplit = resolvedKind === 'split_screen';
   const isPipEmphasized = resolvedKind === 'pip_emphasized' || resolvedKind === 'zoom_webcam';
@@ -124,13 +170,15 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
   const camTopPct = interpolate(t, [0, 1], [defaultPip.y * 100, pipTargetTop * 100]);
   const camWidthPct = interpolate(t, [0, 1], [defaultPip.width * 100, pipTargetWidth * 100]);
   const camHeightPct = interpolate(t, [0, 1], [defaultPip.height * 100, pipTargetHeight * 100]);
-  const borderRadius = isFullscreen || isSplit ? interpolate(t, [0, 1], [18, 0]) : 18;
+  const borderRadius =
+    isFullscreen || isSplit
+      ? interpolate(t, [0, 1], [theme.decorations.frameRadiusPx, 0])
+      : theme.decorations.frameRadiusPx;
 
   const gameplayWidthPct = isSplit ? interpolate(t, [0, 1], [100, 58]) : 100;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#07090d' }}>
-      {/* Dedicated Gameplay Layer */}
+    <AbsoluteFill style={{ backgroundColor: theme.palette.strokeColor }}>
       <div
         style={{
           position: 'absolute',
@@ -147,7 +195,6 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
         />
       </div>
 
-      {/* Dedicated Facecam Layer (PiP -> Emphasized -> Split-Screen -> Fullscreen) */}
       <div
         style={{
           position: 'absolute',
@@ -157,15 +204,26 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
           height: `${camHeightPct}%`,
           borderRadius,
           overflow: 'hidden',
+          border:
+            isFullscreen && t > 0.9
+              ? 'none'
+              : `${theme.decorations.frameBorderWidthPx}px solid ${theme.palette.surfaceBorder}`,
           boxShadow:
             isFullscreen && t > 0.9
               ? 'none'
-              : '0 18px 45px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.16)',
+              : theme.decorations.frameGlow
+                ? `0 18px 45px rgba(0, 0, 0, 0.55), 0 0 26px ${theme.palette.glowColor}`
+                : '0 18px 45px rgba(0, 0, 0, 0.55)',
         }}
       >
         <CroppedStreamLayer
           src={facecamSrc}
           segments={segments}
+          sourceDimensions={facecamStream.dimensions}
+          containerDimensions={{
+            width: Math.max(1, Math.round((width * camWidthPct) / 100)),
+            height: Math.max(1, Math.round((height * camHeightPct) / 100)),
+          }}
           cropBox={facecamStream.cropBox}
           namePrefix="Facecam"
         />
@@ -177,41 +235,53 @@ export const SmartCamera: React.FC<SmartCameraLongProps> = ({ segments, cameraCu
 export interface SmartCameraShortProps {
   segments: TimelineSegment[];
   cameraCues: CameraCue[];
+  layoutCues?: ShortLayoutCue[];
   template: ShortTemplate;
 }
 
 /**
  * <SmartCameraShort /> (9:16 Vertical ShortForm mode)
- * Renders webcam + gameplay using the active Short template, completely independent
- * of whether the underlying source is single_track or multi_track.
+ * Renders webcam + gameplay framed inside the active ThemeConfig (<ThemeBackdrop />),
+ * smoothly alternating between split-stack (cam top / gameplay bottom) and
+ * gameplay-expanded when visual action demands full screen clarity.
+ * Completely independent of single_track vs multi_track via VideoSourceAdapter.
  */
 export const SmartCameraShort: React.FC<SmartCameraShortProps> = ({
   segments,
   cameraCues,
+  layoutCues = [],
   template,
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const { adapter, resolveSrc } = useVideoSource();
+  const theme = useTheme();
   const facecamStream = adapter.getFacecamStream();
   const facecamSrc = resolveSrc(facecamStream.src);
 
   const { cue, envelope } = getStrongestActiveCue(frame, fps, cameraCues);
+  const expandFactor = evaluateGameplayExpandFactor(frame, fps, layoutCues);
+
+  // Moderated, non-dizzying reaction zoom on facecam (max +12% gentle push)
   const facecamZoom =
-    cue && cue.kind !== 'ken_burns' ? 1 + 0.14 * cue.intensity * envelope : 1;
+    cue && cue.kind !== 'ken_burns' ? 1 + 0.12 * cue.intensity * envelope : 1;
   const gameplayMicroZoom =
-    cue && cue.kind === 'ken_burns' ? 1 + (cue.targetScale - 1) * envelope : 1.03;
+    cue && cue.kind === 'ken_burns' ? 1 + (cue.targetScale - 1) * envelope : 1.02;
+
+  const dividerBackground = theme.decorations.dividerGradient
+    ? `linear-gradient(90deg, ${theme.palette.accentPrimary} 0%, ${theme.palette.gradientMid} 50%, ${theme.palette.accentSecondary} 100%)`
+    : theme.palette.surfaceBorder;
 
   if (template === 'cinema-crop') {
-    const focusZoom = cue ? 1 + 0.16 * cue.intensity * envelope : 1.02;
+    const focusZoom = cue ? 1 + 0.14 * cue.intensity * envelope : 1.02;
     return (
-      <AbsoluteFill style={{ backgroundColor: '#06080c' }}>
+      <ThemeBackdrop>
         <GameplayCanvas
           segments={segments}
           verticalReframe
           transform={`scale(${focusZoom.toFixed(4)})`}
         />
-      </AbsoluteFill>
+      </ThemeBackdrop>
     );
   }
 
@@ -219,15 +289,18 @@ export const SmartCameraShort: React.FC<SmartCameraShortProps> = ({
     const safe = getSafeZoneRect('universal', width, height);
     const cardWidth = Math.round(width * 0.44);
     const cardHeight = Math.round(cardWidth * 0.72);
+    const camOpacity = interpolate(expandFactor, [0, 1], [1, 0.25]);
+    const camScale = interpolate(expandFactor, [0, 1], [facecamZoom, 0.82]);
+
     return (
-      <AbsoluteFill style={{ backgroundColor: '#06080c' }}>
+      <ThemeBackdrop>
         <GameplayCanvas
           segments={segments}
+          containerDimensions={{ width, height }}
           verticalReframe
           transform={`scale(${gameplayMicroZoom.toFixed(4)})`}
         />
 
-        {/* Stylized floating creator cam inside top safe zone */}
         <div
           style={{
             position: 'absolute',
@@ -235,83 +308,122 @@ export const SmartCameraShort: React.FC<SmartCameraShortProps> = ({
             left: safe.left,
             width: cardWidth,
             height: cardHeight,
-            borderRadius: 26,
+            borderRadius: theme.decorations.frameRadiusPx,
             overflow: 'hidden',
-            border: '4px solid rgba(255, 255, 255, 0.85)',
-            boxShadow: '0 22px 48px rgba(0, 0, 0, 0.65)',
-            transform: `scale(${facecamZoom.toFixed(4)})`,
+            opacity: camOpacity,
+            border: `${theme.decorations.frameBorderWidthPx}px solid ${theme.palette.surfaceBorder}`,
+            boxShadow: theme.decorations.frameGlow
+              ? `0 22px 48px rgba(0, 0, 0, 0.65), 0 0 28px ${theme.palette.glowColor}`
+              : '0 22px 48px rgba(0, 0, 0, 0.65)',
+            transform: `scale(${camScale.toFixed(4)})`,
             transformOrigin: 'top left',
           }}
         >
           <CroppedStreamLayer
             src={facecamSrc}
             segments={segments}
+            sourceDimensions={facecamStream.dimensions}
+            containerDimensions={{ width: cardWidth, height: cardHeight }}
             cropBox={facecamStream.cropBox}
             namePrefix="ShortFacecam"
           />
         </div>
-      </AbsoluteFill>
+      </ThemeBackdrop>
     );
   }
 
-  // Default template: 'split-stack' — Top 38% webcam, Bottom 62% action-centered gameplay
-  const topHeightPct = 38;
-  const bottomHeightPct = 62;
+  // Default template: 'split-stack' with theme-styled framing & dynamic gameplay expansion.
+  // Both top facecam and bottom gameplay receive exact live container pixel dimensions so
+  // `computeProportionalCropLayout` keeps 100% true 1:1 pixel aspect ratio at every frame!
+  const frameInset = 18;
+  const borderWidth = theme.decorations.frameBorderWidthPx;
+  const innerPanelWidth = Math.max(1, width - frameInset * 2 - borderWidth * 2);
+  const topHeightPct = interpolate(expandFactor, [0, 1], [36, 18]);
+  const bottomTopPct = topHeightPct;
+  const facecamOpacity = interpolate(expandFactor, [0, 0.85, 1], [1, 0.92, 0.88]);
+
+  const currentTopHeightPx = Math.max(1, Math.round((height * topHeightPct) / 100) - frameInset - 6);
+  const currentBottomTopPx = Math.round((height * bottomTopPct) / 100) + 6;
+  const currentBottomHeightPx = Math.max(1, height - currentBottomTopPx - frameInset);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#06080c' }}>
-      {/* Top Panel: Creator Facecam */}
+    <ThemeBackdrop>
+      {/* Top Panel: Framed Creator Facecam (exact proportional cover crop) */}
       <div
         style={{
           position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: `${topHeightPct}%`,
+          top: frameInset,
+          left: frameInset,
+          right: frameInset,
+          height: currentTopHeightPx,
+          borderRadius: theme.decorations.frameRadiusPx,
           overflow: 'hidden',
+          opacity: facecamOpacity,
+          border: `${borderWidth}px solid ${theme.palette.surfaceBorder}`,
+          boxSizing: 'border-box',
+          boxShadow: theme.decorations.frameGlow
+            ? `0 12px 36px rgba(0, 0, 0, 0.6), 0 0 24px ${theme.palette.glowColor}`
+            : '0 12px 32px rgba(0, 0, 0, 0.55)',
         }}
       >
         <CroppedStreamLayer
           src={facecamSrc}
           segments={segments}
+          sourceDimensions={facecamStream.dimensions}
+          containerDimensions={{
+            width: innerPanelWidth,
+            height: Math.max(1, currentTopHeightPx - borderWidth * 2),
+          }}
           cropBox={facecamStream.cropBox}
           transform={`scale(${facecamZoom.toFixed(4)})`}
           namePrefix="ShortFacecam"
         />
       </div>
 
-      {/* Bottom Panel: Action-Centered Gameplay */}
+      {/* Bottom Panel: Framed Action-Centered Gameplay (exact proportional cover crop) */}
       <div
         style={{
           position: 'absolute',
-          top: `${topHeightPct}%`,
-          left: 0,
-          width: '100%',
-          height: `${bottomHeightPct}%`,
+          top: currentBottomTopPx,
+          left: frameInset,
+          right: frameInset,
+          height: currentBottomHeightPx,
+          borderRadius: theme.decorations.frameRadiusPx,
           overflow: 'hidden',
+          border: `${borderWidth}px solid ${theme.palette.accentSecondary}`,
+          boxSizing: 'border-box',
+          boxShadow: theme.decorations.frameGlow
+            ? `0 14px 40px rgba(0, 0, 0, 0.65), 0 0 24px ${theme.palette.glowColor}`
+            : '0 14px 36px rgba(0, 0, 0, 0.55)',
         }}
       >
         <GameplayCanvas
           segments={segments}
+          containerDimensions={{
+            width: innerPanelWidth,
+            height: Math.max(1, currentBottomHeightPx - borderWidth * 2),
+          }}
           verticalReframe
           transform={`scale(${gameplayMicroZoom.toFixed(4)})`}
         />
       </div>
 
-      {/* Clean subtle separator bar between facecam & gameplay */}
+      {/* Signature Theme Neon Divider Bar between Facecam & Gameplay */}
       <div
         style={{
           position: 'absolute',
-          top: `calc(${topHeightPct}% - 3px)`,
-          left: 0,
-          width: '100%',
+          top: `calc(${bottomTopPct.toFixed(2)}% - 3px)`,
+          left: frameInset + 24,
+          right: frameInset + 24,
           height: 6,
-          background:
-            'linear-gradient(90deg, rgba(14,165,233,0.85) 0%, rgba(168,85,247,0.9) 50%, rgba(244,63,94,0.85) 100%)',
-          boxShadow: '0 0 18px rgba(168, 85, 247, 0.55)',
+          borderRadius: 999,
+          background: dividerBackground,
+          boxShadow: theme.decorations.frameGlow
+            ? `0 0 22px ${theme.palette.glowColor}`
+            : undefined,
         }}
       />
-    </AbsoluteFill>
+    </ThemeBackdrop>
   );
 };
 

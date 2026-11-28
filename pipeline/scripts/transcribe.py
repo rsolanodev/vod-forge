@@ -1,15 +1,46 @@
 #!/usr/bin/env python3
 """
 Word-level transcription helper for vod-forge using faster-whisper.
+Decodes audio to 16 kHz mono PCM via FFmpeg directly into a NumPy float32 array,
+avoiding PyAV version incompatibilities and supporting any FFmpeg-readable container.
 
 Usage:
-  python pipeline/scripts/transcribe.py --input video.mp4 --output transcript.json --model small [--language es] [--device auto]
+  python pipeline/scripts/transcribe.py --input video.mp4 --output transcript.json --model base [--language es] [--device auto]
 """
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
+
+
+def decode_audio_ffmpeg(input_path: str, sample_rate: int = 16000):
+    import numpy as np
+
+    cmd = [
+        "ffmpeg",
+        "-nostdin",
+        "-threads",
+        "0",
+        "-i",
+        input_path,
+        "-f",
+        "s16le",
+        "-ac",
+        "1",
+        "-acodec",
+        "pcm_s16le",
+        "-ar",
+        str(sample_rate),
+        "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=False)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace")
+        raise RuntimeError(f"FFmpeg audio decode failed:\n{err}")
+
+    return np.frombuffer(proc.stdout, np.int16).flatten().astype(np.float32) / 32768.0
 
 
 def main() -> int:
@@ -29,35 +60,71 @@ def main() -> int:
         )
         return 2
 
-    compute_type = "int8" if args.device == "cpu" else "default"
-    model = WhisperModel(args.model, device=args.device, compute_type=compute_type)
+    device = args.device
+    compute_type = "int8" if device in ("cpu", "auto") else "float16"
 
-    segments, info = model.transcribe(
-        args.input,
-        language=args.language,
-        word_timestamps=True,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 400},
-    )
+    if device == "auto":
+        try:
+            import ctranslate2
 
-    words = []
-    for segment in segments:
-        if not segment.words:
-            continue
-        for w in segment.words:
-            cleaned = (w.word or "").strip()
-            if not cleaned:
+            if ctranslate2.get_cuda_device_count() > 0:
+                device = "cuda"
+                compute_type = "float16"
+            else:
+                device = "cpu"
+                compute_type = "int8"
+        except Exception:
+            device = "cpu"
+            compute_type = "int8"
+
+    audio = decode_audio_ffmpeg(args.input, sample_rate=16000)
+
+    def run_transcription(dev: str, ctype: str):
+        model = WhisperModel(args.model, device=dev, compute_type=ctype)
+        segments_iter, info_obj = model.transcribe(
+            audio,
+            language=args.language,
+            word_timestamps=True,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 400},
+        )
+        extracted_words = []
+        for segment in segments_iter:
+            if not segment.words:
                 continue
-            start = max(0.0, float(w.start))
-            end = max(start + 0.04, float(w.end))
-            words.append(
-                {
-                    "word": cleaned,
-                    "startSec": round(start, 3),
-                    "endSec": round(end, 3),
-                    "confidence": round(float(getattr(w, "probability", 1.0)), 3),
-                }
-            )
+            for w in segment.words:
+                cleaned = (w.word or "").strip()
+                if not cleaned:
+                    continue
+                start = max(0.0, float(w.start))
+                end = max(start + 0.04, float(w.end))
+                extracted_words.append(
+                    {
+                        "word": cleaned,
+                        "startSec": round(start, 3),
+                        "endSec": round(end, 3),
+                        "confidence": round(float(getattr(w, "probability", 1.0)), 3),
+                    }
+                )
+        return extracted_words, info_obj
+
+    attempts = (
+        [(device, compute_type), (device, "int8"), ("cpu", "int8"), ("cpu", "float32")]
+        if device == "cuda"
+        else [("cpu", "int8"), ("cpu", "float32")]
+    )
+    words = None
+    info = None
+    last_err = None
+    for dev, ctype in attempts:
+        try:
+            words, info = run_transcription(dev, ctype)
+            break
+        except Exception as exc:
+            last_err = exc
+            sys.stderr.write(f"[transcribe] Backend ({dev}/{ctype}) failed ({exc}); trying fallback...\n")
+    if words is None or info is None:
+        raise RuntimeError(f"Could not transcribe audio with faster-whisper: {last_err}")
 
     payload = {
         "language": getattr(info, "language", args.language or "unknown"),

@@ -5,59 +5,9 @@ import type {
   CaptionStylePreset,
   SafeZoneProfile,
 } from '../../shared/index.js';
+import { useTheme } from '../themes/index.js';
 import { SPRING_CONFIGS } from '../utils/motion.js';
 import { getSafeZoneRect } from '../utils/safe-zones.js';
-
-interface CaptionTheme {
-  fontFamily: string;
-  fontSize: number;
-  fontWeight: number;
-  baseColor: string;
-  activeColor: string;
-  emphasisColor: string;
-  strokeColor: string;
-  strokeWidthPx: number;
-  activeBg?: string;
-  uppercase: boolean;
-}
-
-const CAPTION_THEMES: Record<CaptionStylePreset, CaptionTheme> = {
-  'viral-pop': {
-    fontFamily: '"Montserrat", "Inter", system-ui, -apple-system, sans-serif',
-    fontSize: 64,
-    fontWeight: 900,
-    baseColor: '#FFFFFF',
-    activeColor: '#FACC15',
-    emphasisColor: '#38BDF8',
-    strokeColor: '#09090B',
-    strokeWidthPx: 10,
-    uppercase: true,
-  },
-  'clean-neon': {
-    fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif',
-    fontSize: 58,
-    fontWeight: 800,
-    baseColor: '#F8FAFC',
-    activeColor: '#22D3EE',
-    emphasisColor: '#F472B6',
-    strokeColor: '#020617',
-    strokeWidthPx: 8,
-    activeBg: 'rgba(15, 23, 42, 0.72)',
-    uppercase: false,
-  },
-  'minimal-bold': {
-    fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif',
-    fontSize: 48,
-    fontWeight: 800,
-    baseColor: '#FFFFFF',
-    activeColor: '#A3E635',
-    emphasisColor: '#FBBF24',
-    strokeColor: '#000000',
-    strokeWidthPx: 6,
-    activeBg: 'rgba(0, 0, 0, 0.58)',
-    uppercase: false,
-  },
-};
 
 export interface DynamicCaptionsProps {
   chunks: CaptionChunk[];
@@ -70,9 +20,9 @@ export interface DynamicCaptionsProps {
 }
 
 /**
- * Word-level synchronized captions:
+ * Word-level synchronized captions driven by the injected ThemeConfig:
  * - Displays 2-4 words per chunk
- * - Highlights the active word with color shift + spring micro-pop
+ * - Highlights active words with theme accentPrimary / accentSecondary + spring micro-pop
  * - Strictly respects YouTube Shorts / TikTok / Instagram Reels safe zones
  */
 export const DynamicCaptions: React.FC<DynamicCaptionsProps> = ({
@@ -84,8 +34,8 @@ export const DynamicCaptions: React.FC<DynamicCaptionsProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const theme = useTheme();
   const currentSec = frame / fps;
-  const theme = CAPTION_THEMES[stylePreset];
 
   const activeChunk = chunks.find(
     (c) => currentSec >= c.startSec && currentSec <= c.endSec + 0.08,
@@ -115,14 +65,29 @@ export const DynamicCaptions: React.FC<DynamicCaptionsProps> = ({
       })
     : 1;
 
-  // For 9:16 split-stack, sit cleanly in the lower safe-zone band (above platform description UI)
+  // Derive style tweaks from captionStyle preset while honoring theme palette tokens
+  const useBackdrop =
+    theme.decorations.captionBackdrop ??
+    (stylePreset === 'clean-neon'
+      ? theme.palette.surfaceBg
+      : stylePreset === 'minimal-bold'
+        ? 'rgba(0, 0, 0, 0.56)'
+        : null);
+
+  const uppercase =
+    stylePreset === 'viral-pop' ? true : theme.typography.captionUppercase;
+  const baseFontSize =
+    layoutMode === 'bottom-bar'
+      ? Math.round(theme.typography.captionSizePx * 0.8)
+      : theme.typography.captionSizePx;
+
   const containerStyle: React.CSSProperties =
     layoutMode === 'vertical-safe'
       ? {
           position: 'absolute',
           left: safeZone.left,
           width: safeZone.safeWidth,
-          bottom: safeZone.bottom + 42,
+          bottom: safeZone.bottom + 36,
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
@@ -149,7 +114,7 @@ export const DynamicCaptions: React.FC<DynamicCaptionsProps> = ({
             left: safeZone.left,
             width: safeZone.safeWidth,
             height: safeZone.safeHeight,
-            border: '3px dashed rgba(34, 211, 238, 0.75)',
+            border: `3px dashed ${theme.palette.accentPrimary}`,
             boxSizing: 'border-box',
           }}
         />
@@ -163,10 +128,18 @@ export const DynamicCaptions: React.FC<DynamicCaptionsProps> = ({
               flexWrap: 'wrap',
               justifyContent: 'center',
               alignItems: 'center',
-              gap: '12px 16px',
-              padding: theme.activeBg ? '12px 24px' : '4px 12px',
+              gap: '14px 24px',
+              padding: useBackdrop ? '14px 26px' : '4px 12px',
               borderRadius: 20,
-              backgroundColor: theme.activeBg ?? 'transparent',
+              backgroundColor: useBackdrop ?? 'transparent',
+              border:
+                useBackdrop && theme.decorations.frameGlow
+                  ? `2px solid ${theme.palette.surfaceBorder}`
+                  : undefined,
+              boxShadow:
+                useBackdrop && theme.decorations.frameGlow
+                  ? `0 10px 30px rgba(0,0,0,0.6), 0 0 22px ${theme.palette.glowColor}`
+                  : undefined,
               transform: `scale(${chunkEnterScale.toFixed(4)})`,
               textAlign: 'center',
             }}
@@ -180,36 +153,39 @@ export const DynamicCaptions: React.FC<DynamicCaptionsProps> = ({
                     fps,
                     config: SPRING_CONFIGS.captionPop,
                     from: 1,
-                    to: 1.13,
+                    to: 1.09,
                   })
                 : 1;
 
               const color = isCurrentWord
                 ? w.isEmphasis
-                  ? theme.emphasisColor
-                  : theme.activeColor
+                  ? theme.palette.accentSecondary
+                  : theme.palette.accentPrimary
                 : w.isEmphasis
-                  ? '#FEF08A'
-                  : theme.baseColor;
+                  ? theme.palette.accentPrimary
+                  : theme.palette.baseText;
 
-              const displayWord = theme.uppercase ? w.word.toUpperCase() : w.word;
+              const displayWord = uppercase ? w.word.toUpperCase() : w.word;
+              const activeGlow =
+                isCurrentWord && theme.decorations.frameGlow
+                  ? `, 0 0 20px ${w.isEmphasis ? theme.palette.glowColor : theme.palette.accentPrimary}`
+                  : '';
 
               return (
                 <span
                   key={`${activeChunk.id}-w-${idx}`}
                   style={{
                     display: 'inline-block',
-                    fontFamily: theme.fontFamily,
-                    fontSize: layoutMode === 'bottom-bar' ? Math.round(theme.fontSize * 0.85) : theme.fontSize,
-                    fontWeight: theme.fontWeight,
+                    fontFamily: theme.typography.captionFont,
+                    fontSize: baseFontSize,
+                    fontWeight: theme.typography.captionWeight,
                     lineHeight: 1.12,
                     letterSpacing: '-0.02em',
                     color,
                     transform: `scale(${wordPop.toFixed(4)})`,
-                    WebkitTextStroke: `${theme.strokeWidthPx}px ${theme.strokeColor}`,
+                    WebkitTextStroke: `${theme.typography.captionStrokePx}px ${theme.palette.strokeColor}`,
                     paintOrder: 'stroke fill',
-                    textShadow:
-                      '0 6px 18px rgba(0, 0, 0, 0.88), 0 2px 4px rgba(0, 0, 0, 0.95)',
+                    textShadow: `0 6px 18px rgba(0, 0, 0, 0.9), 0 2px 4px ${theme.palette.strokeColor}${activeGlow}`,
                   }}
                 >
                   {displayWord}

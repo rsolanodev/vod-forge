@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ThemeConfigSchema, ThemeIdSchema } from './theme.schema.js';
 
 /**
  * Bounding box in source video pixel coordinates.
@@ -146,6 +147,21 @@ export const TranscriptionConfigSchema = z.object({
   transcriptJsonPath: z.string().optional(),
 });
 
+export const CuratedShortBeatSchema = z.object({
+  /** Start time in raw source video (seconds) */
+  sourceStartSec: z.number().min(0),
+  /** End time in raw source video (seconds) */
+  sourceEndSec: z.number().positive(),
+  /** Narrative role of this beat */
+  act: z.enum(['hook', 'progression', 'climax']).default('progression'),
+  /** Human-readable beat note for edit-plan.json readability */
+  label: z.string().optional(),
+  /** Optional per-beat normalized focus box centering the character or visual objective */
+  gameplayFocusBox: NormalizedBoundingBoxSchema.optional(),
+  /** Whether to smoothly expand the gameplay panel during this beat */
+  expandGameplay: z.boolean().default(false),
+});
+
 export const ShortsConfigSchema = z.object({
   /** Number of vertical Shorts to extract from the video */
   count: z.number().int().min(1).max(10).default(2),
@@ -153,6 +169,53 @@ export const ShortsConfigSchema = z.object({
   minDurationSec: z.number().min(10).max(55).default(30),
   /** Maximum target Short duration in seconds (strict <= 58s for Shorts/Reels/TikTok) */
   maxDurationSec: z.number().min(15).max(58).default(58),
+  /**
+   * Highlight extraction strategy:
+   * - narrative-arc: Builds a 3-act condensed story (Hook 0-4s -> Progression beats -> Climax/Payoff)
+   *                  across long videos, skipping boring traversal/filler.
+   * - contiguous-window: Extracts the highest-scoring contiguous 30-58s clip.
+   */
+  extractionMode: z.enum(['narrative-arc', 'contiguous-window']).default('narrative-arc'),
+  /**
+   * Optional ordered list of audited narrative beats (in raw source seconds) with per-beat
+   * gameplay focus boxes. When provided, Short #1 is assembled from these exact coherent beats
+   * while still running silence trimming, J/L-cuts, word captions, auto-ducking, and SFX.
+   */
+  curatedBeats: z.array(CuratedShortBeatSchema).optional(),
+  /** Optional custom hook headline displayed in the top safe-zone banner (0-4s) */
+  hookHeadlineOverride: z.string().optional(),
+  /** Optional generic story-beat keywords to boost progression beats (e.g. codes, locations, clues) */
+  progressionKeywords: z
+    .array(z.string())
+    .default([
+      'código',
+      'codigo',
+      'clave',
+      'puerta',
+      'búnker',
+      'bunker',
+      'ubicación',
+      'mapa',
+      'secreto',
+      'oculto',
+      'pista',
+      'entrada',
+      'tanque',
+      'gratis',
+      'exclusivo',
+      'encontramos',
+      'abrimos',
+      'code',
+      'secret',
+      'location',
+      'vault',
+      'bunker',
+      'unlock',
+      'hidden',
+      'clue',
+    ]),
+  /** Allow dynamic transitions between split-stack and expanded gameplay during key visual beats */
+  enableDynamicLayout: z.boolean().default(true),
   /** Default visual template for vertical Shorts */
   template: z.enum(['split-stack', 'floating-cam', 'cinema-crop']).default('split-stack'),
   /** Caption preset for vertical Shorts */
@@ -175,6 +238,11 @@ export const ShortsConfigSchema = z.object({
       'nunca',
       'brutal',
       'locura',
+      'búnker',
+      'bunker',
+      'tanque',
+      'gratis',
+      'exclusivo',
       'wait',
       'no way',
       'insane',
@@ -202,13 +270,17 @@ export const OutputConfigSchema = z.object({
   outputDir: z.string().default('out'),
   /** Directory under public/ where media assets are staged for Remotion */
   publicMediaDir: z.string().default('public/media'),
-  /** Target output FPS */
+  /** Target output FPS (30 or 60 recommended) */
   fps: z.number().int().min(24).max(60).default(30),
 });
 
 export const ProjectConfigSchema = z.object({
   projectId: z.string().min(1).default('vod-forge-project'),
   title: z.string().default('Untitled Edited Video'),
+  /** Visual theme preset ID injected into Remotion compositions */
+  theme: ThemeIdSchema.default('minimal-dark'),
+  /** Optional inline custom theme overriding the preset */
+  customTheme: ThemeConfigSchema.optional(),
   source: SourceConfigSchema,
   pacing: PacingConfigSchema.prefault({}),
   camera: CameraConfigSchema.prefault({}),
@@ -228,6 +300,7 @@ export type PacingConfig = z.infer<typeof PacingConfigSchema>;
 export type CameraConfig = z.infer<typeof CameraConfigSchema>;
 export type AudioConfig = z.infer<typeof AudioConfigSchema>;
 export type TranscriptionConfig = z.infer<typeof TranscriptionConfigSchema>;
+export type CuratedShortBeat = z.infer<typeof CuratedShortBeatSchema>;
 export type ShortsConfig = z.infer<typeof ShortsConfigSchema>;
 export type CaptionsConfig = z.infer<typeof CaptionsConfigSchema>;
 export type OutputConfig = z.infer<typeof OutputConfigSchema>;

@@ -3,6 +3,7 @@ import {
   NormalizedBoundingBoxSchema,
   PixelBoundingBoxSchema,
 } from './config.schema.js';
+import { ThemeConfigSchema } from './theme.schema.js';
 
 export const VideoDimensionsSchema = z.object({
   width: z.number().int().positive(),
@@ -80,7 +81,11 @@ export const TimelineSegmentSchema = z.object({
   averageEnergyDb: z.number(),
   peakEnergyDb: z.number(),
   transitionIn: TransitionTypeSchema.default('hard-cut'),
-  reason: z.enum(['speech', 'action-peak', 'bridge']).default('speech'),
+  reason: z
+    .enum(['speech', 'action-peak', 'bridge', 'hook', 'progression', 'climax'])
+    .default('speech'),
+  /** Optional per-segment normalized gameplay focus box (keeps character/action centered) */
+  gameplayFocusBox: NormalizedBoundingBoxSchema.optional(),
 });
 
 export const CameraCueKindSchema = z.enum([
@@ -124,6 +129,18 @@ export const CameraCueSchema = z.object({
   }),
   easing: CameraEasingSchema,
   trigger: CameraTriggerSchema,
+  reason: z.string().min(1),
+});
+
+/**
+ * Controls smooth layout transitions in vertical Shorts (e.g. expanding gameplay
+ * for visual reveals, map inspections, or key action moments, then returning to split-stack).
+ */
+export const ShortLayoutCueSchema = z.object({
+  id: z.string().min(1),
+  startSec: z.number().min(0),
+  endSec: z.number().positive(),
+  mode: z.enum(['split-stack', 'gameplay-expanded']),
   reason: z.string().min(1),
 });
 
@@ -241,6 +258,7 @@ export const ShortPlanSchema = z.object({
   durationSec: z.number().positive(),
   segments: z.array(TimelineSegmentSchema).min(1),
   cameraCues: z.array(CameraCueSchema),
+  layoutCues: z.array(ShortLayoutCueSchema).default([]),
   sfxCues: z.array(SfxCueSchema),
   callouts: z.array(CalloutSchema),
   captionChunks: z.array(CaptionChunkSchema),
@@ -265,6 +283,8 @@ export const EditPlanSchema = z.object({
   projectId: z.string().min(1),
   title: z.string().min(1),
   fps: z.number().int().min(24).max(60),
+  /** Resolved visual ThemeConfig consumed by Remotion compositions */
+  theme: ThemeConfigSchema,
   formats: z.object({
     longForm: VideoDimensionsSchema.default({ width: 1920, height: 1080 }),
     shortForm: VideoDimensionsSchema.default({ width: 1080, height: 1920 }),
@@ -296,6 +316,7 @@ export type CameraCueKind = z.infer<typeof CameraCueKindSchema>;
 export type CameraEasing = z.infer<typeof CameraEasingSchema>;
 export type CameraTrigger = z.infer<typeof CameraTriggerSchema>;
 export type CameraCue = z.infer<typeof CameraCueSchema>;
+export type ShortLayoutCue = z.infer<typeof ShortLayoutCueSchema>;
 export type SfxType = z.infer<typeof SfxTypeSchema>;
 export type SfxCue = z.infer<typeof SfxCueSchema>;
 export type SpeechInterval = z.infer<typeof SpeechIntervalSchema>;

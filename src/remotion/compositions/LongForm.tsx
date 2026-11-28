@@ -1,7 +1,11 @@
 import React from 'react';
 import { AbsoluteFill } from 'remotion';
 import { z } from 'zod';
-import { CaptionStylePresetSchema, EditPlanSchema } from '../../shared/index.js';
+import {
+  CaptionStylePresetSchema,
+  EditPlanSchema,
+  ThemeIdSchema,
+} from '../../shared/index.js';
 import { BackgroundMusicDucking } from '../components/BackgroundMusicDucking.js';
 import { CalloutOverlay } from '../components/CalloutOverlay.js';
 import { DynamicCaptions } from '../components/DynamicCaptions.js';
@@ -9,9 +13,12 @@ import { SmartCamera } from '../components/SmartCamera.js';
 import { SoundEffectsLayer } from '../components/SoundEffectsLayer.js';
 import { VideoSourceProvider } from '../components/VideoSourceContext.js';
 import { VoiceAudioLayer } from '../components/VoiceAudioLayer.js';
+import { resolveThemePreset, ThemeProvider } from '../themes/index.js';
 
 export const LongFormPropsSchema = z.object({
   plan: EditPlanSchema,
+  /** Optional theme preset override in Remotion Studio / CLI */
+  themeOverride: ThemeIdSchema.optional(),
   /** Override whether captions are rendered on 16:9 LongForm */
   enableCaptionsOverride: z.boolean().optional(),
   /** Optional caption preset override */
@@ -23,71 +30,68 @@ export type LongFormProps = z.infer<typeof LongFormPropsSchema>;
 /**
  * 16:9 (1920x1080) LongForm Composition.
  * Completely decoupled from single_track vs multi_track details via <VideoSourceProvider>
- * and <SmartCamera />.
+ * and from visual brand styling via <ThemeProvider>.
  */
 export const LongForm: React.FC<LongFormProps> = ({
   plan,
+  themeOverride,
   enableCaptionsOverride,
   captionStyleOverride,
 }) => {
   const { longForm, audioMix, source } = plan;
+  const activeTheme = themeOverride ? resolveThemePreset(themeOverride) : plan.theme;
   const isPlaceholder = plan.projectId === 'vod-forge-placeholder';
   const showCaptions = enableCaptionsOverride ?? longForm.enableCaptions;
   const captionStyle = captionStyleOverride ?? longForm.captionStyle;
 
   return (
-    <VideoSourceProvider source={source}>
-      <AbsoluteFill style={{ backgroundColor: '#07090d' }}>
-        {isPlaceholder ? (
-          <AbsoluteFill
-            style={{
-              background:
-                'radial-gradient(circle at 30% 25%, #1e293b 0%, #090d16 65%, #020617 100%)',
-              justifyContent: 'center',
-              alignItems: 'center',
-              color: '#e2e8f0',
-              fontFamily: 'system-ui, sans-serif',
-            }}
-          >
-            <div style={{ fontSize: 44, fontWeight: 800 }}>vod-forge Studio Ready</div>
-            <div style={{ marginTop: 14, fontSize: 24, color: '#94a3b8' }}>
-              Generate a real edit plan with: npm run setup:demo &amp;&amp; npm run analyze
-            </div>
-          </AbsoluteFill>
-        ) : (
-          <>
-            {/* Visual Layer: Gameplay + Moderated Camera Zooms / Multi-track Facecam */}
-            <SmartCamera
-              segments={longForm.segments}
-              cameraCues={longForm.cameraCues}
+    <ThemeProvider theme={activeTheme}>
+      <VideoSourceProvider source={source}>
+        <AbsoluteFill style={{ backgroundColor: activeTheme.palette.strokeColor }}>
+          {isPlaceholder ? (
+            <AbsoluteFill
+              style={{
+                background: `linear-gradient(${activeTheme.palette.gradientAngleDeg}deg, ${activeTheme.palette.gradientStart}, ${activeTheme.palette.gradientMid}, ${activeTheme.palette.gradientEnd})`,
+                justifyContent: 'center',
+                alignItems: 'center',
+                color: activeTheme.palette.baseText,
+                fontFamily: activeTheme.typography.displayFont,
+              }}
+            >
+              <div style={{ fontSize: 44, fontWeight: 900 }}>vod-forge Studio Ready</div>
+              <div style={{ marginTop: 14, fontSize: 24, color: activeTheme.palette.accentPrimary }}>
+                Generate a real edit plan with: npm run setup:demo &amp;&amp; npm run analyze
+              </div>
+            </AbsoluteFill>
+          ) : (
+            <>
+              <SmartCamera
+                segments={longForm.segments}
+                cameraCues={longForm.cameraCues}
+              />
+
+              <VoiceAudioLayer segments={longForm.segments} audioMix={audioMix} />
+
+              <BackgroundMusicDucking
+                musicTrack={audioMix.musicTrack}
+                speechIntervals={longForm.speechIntervals}
+              />
+
+              <SoundEffectsLayer cues={longForm.sfxCues} />
+            </>
+          )}
+
+          <CalloutOverlay callouts={longForm.callouts} isVertical={false} />
+
+          {showCaptions && longForm.captionChunks.length > 0 && (
+            <DynamicCaptions
+              chunks={longForm.captionChunks}
+              stylePreset={captionStyle}
+              layoutMode="bottom-bar"
             />
-
-            {/* Voice Audio with J-Cuts & L-Cuts + LUFS normalization */}
-            <VoiceAudioLayer segments={longForm.segments} audioMix={audioMix} />
-
-            {/* Background Music with smooth Auto-Ducking */}
-            <BackgroundMusicDucking
-              musicTrack={audioMix.musicTrack}
-              speechIntervals={longForm.speechIntervals}
-            />
-
-            {/* Contextual SFX Layer */}
-            <SoundEffectsLayer cues={longForm.sfxCues} />
-          </>
-        )}
-
-        {/* Graphic Callouts */}
-        <CalloutOverlay callouts={longForm.callouts} isVertical={false} />
-
-        {/* Optional LongForm Captions */}
-        {showCaptions && longForm.captionChunks.length > 0 && (
-          <DynamicCaptions
-            chunks={longForm.captionChunks}
-            stylePreset={captionStyle}
-            layoutMode="bottom-bar"
-          />
-        )}
-      </AbsoluteFill>
-    </VideoSourceProvider>
+          )}
+        </AbsoluteFill>
+      </VideoSourceProvider>
+    </ThemeProvider>
   );
 };

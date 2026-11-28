@@ -1,6 +1,7 @@
 {
   "projectId": "multitrack-session-01",
   "title": "Sesión Multi-Pista — Gameplay + Facecam",
+  "theme": "high-energy",
   "source": {
     "mode": "multi_track",
     "gameplayVideoPath": "input/gameplay.mp4",

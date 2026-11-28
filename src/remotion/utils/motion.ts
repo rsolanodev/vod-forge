@@ -3,7 +3,9 @@ import type {
   CameraCue,
   CameraEasing,
   MusicTrackConfig,
+  NormalizedBoundingBox,
   SpeechInterval,
+  VideoDimensions,
 } from '../../shared/index.js';
 
 /**
@@ -128,6 +130,65 @@ export function computeClampedViewportTransform(
     translateX,
     translateY,
     cssTransform: `translate3d(${translateX.toFixed(2)}px, ${translateY.toFixed(2)}px, 0) scale(${safeScale.toFixed(4)})`,
+  };
+}
+
+export interface ProportionalCropLayout {
+  widthPx: number;
+  heightPx: number;
+  leftPx: number;
+  topPx: number;
+  uniformScale: number;
+}
+
+/**
+ * Computes an exact 1:1 aspect-ratio-preserving cover layout for rendering a cropped
+ * region (`cropBox`) of a source stream (`sourceDims`) inside a target container
+ * (`containerDims`).
+ *
+ * Guarantees simultaneously:
+ * 1. Uniform scaling (widthPx / heightPx === sourceDims.width / sourceDims.height) -> ZERO stretching.
+ * 2. Full container coverage -> ZERO black bars.
+ * 3. Strictly stays inside `cropBox` bounds -> ZERO baked-in HUD/webcam bleed.
+ */
+export function computeProportionalCropLayout(
+  sourceDims: VideoDimensions,
+  containerDims: VideoDimensions,
+  cropBox: NormalizedBoundingBox,
+): ProportionalCropLayout {
+  const cropPxW = Math.max(1, cropBox.width * sourceDims.width);
+  const cropPxH = Math.max(1, cropBox.height * sourceDims.height);
+
+  // Single uniform scale factor so the cropped region covers the entire container without distortion
+  const uniformScale = Math.max(
+    containerDims.width / cropPxW,
+    containerDims.height / cropPxH,
+  );
+
+  const widthPx = sourceDims.width * uniformScale;
+  const heightPx = sourceDims.height * uniformScale;
+
+  const cropCenterX = (cropBox.x + cropBox.width / 2) * sourceDims.width;
+  const cropCenterY = (cropBox.y + cropBox.height / 2) * sourceDims.height;
+
+  const desiredLeft = containerDims.width / 2 - cropCenterX * uniformScale;
+  const desiredTop = containerDims.height / 2 - cropCenterY * uniformScale;
+
+  // Clamp strictly within the cropBox window (never exposing outside cropBox or edges)
+  const minLeft = containerDims.width - (cropBox.x + cropBox.width) * sourceDims.width * uniformScale;
+  const maxLeft = -cropBox.x * sourceDims.width * uniformScale;
+  const minTop = containerDims.height - (cropBox.y + cropBox.height) * sourceDims.height * uniformScale;
+  const maxTop = -cropBox.y * sourceDims.height * uniformScale;
+
+  const leftPx = Math.max(minLeft, Math.min(maxLeft, desiredLeft));
+  const topPx = Math.max(minTop, Math.min(maxTop, desiredTop));
+
+  return {
+    widthPx,
+    heightPx,
+    leftPx,
+    topPx,
+    uniformScale,
   };
 }
 

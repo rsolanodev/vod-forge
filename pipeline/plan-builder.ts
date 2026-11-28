@@ -8,6 +8,7 @@ import {
   type MediaSource,
   type ProjectConfig,
 } from '../src/shared/index.js';
+import { resolveThemePreset } from '../src/remotion/themes/index.js';
 import { stageAndDiscoverSfx, stageBackgroundMusic, stageFileIntoPublic } from './asset-stager.js';
 import { analyzeAudio, normalizeAudioTrack } from './audio-analyzer.js';
 import { generateCameraCues } from './editorial/camera-director.js';
@@ -289,6 +290,7 @@ export async function runAnalysisPipeline(options: BuildPlanOptions): Promise<{
 
   // 7. Assemble & strictly validate EditPlan with Zod
   log('[7/7] Validating edit-plan.json against Zod schema...');
+  const resolvedTheme = resolveThemePreset(config.theme, config.customTheme);
   const silenceRemovedSec = round3(Math.max(0, rawDurationSec - editedLongDurationSec));
   const candidatePlan: EditPlan = {
     schemaVersion: '1.0.0',
@@ -296,6 +298,7 @@ export async function runAnalysisPipeline(options: BuildPlanOptions): Promise<{
     projectId: config.projectId,
     title: config.title,
     fps: config.output.fps,
+    theme: resolvedTheme,
     formats: {
       longForm: { width: 1920, height: 1080 },
       shortForm: { width: 1080, height: 1920 },
